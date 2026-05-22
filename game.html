@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Cyber Downstairs - 2 PLAYER MODE</title>
+    <style>
+        body { margin: 0; background: #0a0a0c; color: #00ffcc; font-family: sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
+        #game-container { position: relative; width: 500px; height: 600px; }
+        canvas { border: 3px solid #00ffcc; background: #111; display: block; box-shadow: 0 0 20px #00ffcc44; }
+        .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; text-align: center; }
+        button { background: transparent; border: 2px solid #00ffcc; color: #00ffcc; padding: 15px; margin: 10px; cursor: pointer; width: 220px; font-weight: bold; text-transform: uppercase; transition: 0.3s; }
+        button:hover { background: #00ffcc; color: #000; box-shadow: 0 0 15px #00ffcc; }
+        .p1-label { color: #00ffcc; }
+        .p2-label { color: #ff0055; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas" width="500" height="600"></canvas>
+    
+    <div id="startMenu" class="overlay">
+        <h1>2-PLAYER DUEL</h1>
+        <p><span class="p1-label">P1: ARROWS</span> | <span class="p2-label">P2: WASD</span></p>
+        <button id="btnNoob">EASY MODE</button>
+        <button id="btnPro">PRO MODE</button>
+    </div>
+
+    <div id="gameOverScreen" class="overlay" style="display: none;">
+        <h1 id="winnerText" style="color: #fff;">SYSTEM CRASH</h1>
+        <p>SCORE: <span id="finalScore">0</span></p>
+        <button id="btnRestart">REBOOT GAME</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const startMenu = document.getElementById('startMenu');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const finalScoreDisplay = document.getElementById('finalScore');
+    const winnerText = document.getElementById('winnerText');
+
+    let score, gameOver, platforms, platformSpeed, gravity, keys;
+    let p1, p2;
+
+    document.getElementById('btnNoob').addEventListener('click', () => startGame(1.5, 0.3));
+    document.getElementById('btnPro').addEventListener('click', () => startGame(3, 0.5));
+    document.getElementById('btnRestart').addEventListener('click', () => {
+        gameOverScreen.style.display = 'none';
+        startMenu.style.display = 'flex';
+    });
+
+    function startGame(speed, grav) {
+        score = 0;
+        platformSpeed = speed;
+        gravity = grav;
+        gameOver = false;
+        keys = {};
+        
+        // Initialize Player 1 (Green)
+        p1 = { x: 150, y: 100, size: 20, vx: 0, vy: 0, color: '#00ffcc', alive: true };
+        // Initialize Player 2 (Pink)
+        p2 = { x: 300, y: 100, size: 20, vx: 0, vy: 0, color: '#ff0055', alive: true };
+        
+        platforms = [];
+        for(let i=0; i<8; i++) spawnPlatform(i * 80 + 200);
+
+        startMenu.style.display = 'none';
+        gameLoop();
+    }
+
+    function spawnPlatform(y = 600) {
+        platforms.push({ x: Math.random() * (canvas.width - 80), y: y, w: 80, h: 10 });
+    }
+
+    window.onkeydown = e => keys[e.code] = true;
+    window.onkeyup = e => keys[e.code] = false;
+
+    function updatePlayer(p, isP1) {
+        if (!p.alive) return;
+
+        // P1 Controls: Arrows | P2 Controls: WASD
+        if (isP1) {
+            if (keys['ArrowLeft']) p.vx = -6;
+            else if (keys['ArrowRight']) p.vx = 6;
+            else p.vx *= 0.8;
+        } else {
+            if (keys['KeyA']) p.vx = -6;
+            else if (keys['KeyD']) p.vx = 6;
+            else p.vx *= 0.8;
+        }
+
+        p.vy += gravity;
+        p.x += p.vx;
+        p.y += p.vy;
+
+        // Collision with Platforms
+        platforms.forEach(plat => {
+            if (p.vy > 0 && p.x + p.size > plat.x && p.x < plat.x + plat.w && p.y + p.size > plat.y && p.y + p.size < plat.y + plat.h + p.vy) {
+                p.y = plat.y - p.size;
+                p.vy = 0;
+            }
+        });
+
+        // Boundary Check
+        if (p.x < 0) p.x = 0;
+        if (p.x > canvas.width - p.size) p.x = canvas.width - p.size;
+
+        // Death Check
+        if (p.y > canvas.height || p.y < 0) {
+            p.alive = false;
+        }
+    }
+
+    function gameLoop() {
+        if (gameOver) return;
+
+        // Move Platforms
+        platforms.forEach((p, i) => {
+            p.y -= platformSpeed;
+            if (p.y < -20) { 
+                platforms.splice(i, 1); 
+                spawnPlatform(); 
+                score += 1; 
+            }
+        });
+
+        // Update Players
+        updatePlayer(p1, true);
+        updatePlayer(p2, false);
+
+        // Check Winner Logic
+        if (!p1.alive && !p2.alive) {
+            gameOver = true;
+            finalScoreDisplay.innerText = score;
+            winnerText.innerText = "BOTH DEFEATED";
+            gameOverScreen.style.display = 'flex';
+        } else if (!p1.alive || !p2.alive) {
+            // Optional: If you want the game to end as soon as ONE dies
+            // gameOver = true;
+            // winnerText.innerText = p1.alive ? "PLAYER 1 WINS" : "PLAYER 2 WINS";
+            // gameOverScreen.style.display = 'flex';
+        }
+
+        // Draw Everything
+        ctx.fillStyle = '#111';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Platforms
+        ctx.fillStyle = '#fff';
+        platforms.forEach(plat => ctx.fillRect(plat.x, plat.y, plat.w, plat.h));
+
+        // Draw Players
+        if (p1.alive) {
+            ctx.fillStyle = p1.color;
+            ctx.shadowBlur = 15; ctx.shadowColor = p1.color;
+            ctx.fillRect(p1.x, p1.y, p1.size, p1.size);
+        }
+        if (p2.alive) {
+            ctx.fillStyle = p2.color;
+            ctx.shadowBlur = 15; ctx.shadowColor = p2.color;
+            ctx.fillRect(p2.x, p2.y, p2.size, p2.size);
+        }
+        ctx.shadowBlur = 0;
+
+        requestAnimationFrame(gameLoop);
+    }
+</script>
+</body>
+</html>
